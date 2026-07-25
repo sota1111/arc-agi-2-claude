@@ -11,6 +11,7 @@ ARC-AGI-2 agents.
 - Multi-task aggregation
 - Configurable small-N screen followed by large-N Wilson-bound confirmation
 - Identity-agent unit and end-to-end fixtures
+- Deterministic rule baseline with two-attempt train-consistent DSL search
 
 The package uses immutable tuple grids internally so predictions cannot mutate task
 data accidentally.
@@ -46,6 +47,21 @@ decision = run_screen_confirm(
 )
 print(decision.passed, decision.confirm_lower_bound)
 ```
+
+Run the candidate against identity:
+
+```bash
+python3 -m eval.run path/to/tasks --screen-size 20 --confirm-size 120
+```
+
+The rule DSL covers identity, rotations/reflections, transpose, non-zero crop,
+scaling, tiling, constant output, and learned colour mapping. `registry.json`
+records the candidate and the reproducible promotion decision.
+
+The SOT-1948 public evaluation at the pinned dataset commit solved 0/20 in
+screen and 0/120 in confirm for both the candidate and identity. The candidate
+therefore was not promoted; `docs/baseline-evaluation.json` preserves the
+evidence and `registry.json` keeps identity as champion.
 
 An agent returns candidate attempts grouped by test example. Multiple candidates
 are supported because a test example passes when any attempt matches exactly.

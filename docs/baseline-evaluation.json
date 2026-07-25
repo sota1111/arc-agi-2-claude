@@ -1,0 +1,24 @@
+{
+  "issue": "SOT-1948",
+  "dataset": {
+    "repository": "https://github.com/arcprize/ARC-AGI-2",
+    "commit": "f3283f727488ad98fe575ea6a5ac981e4a188e49",
+    "cohort": "data/evaluation",
+    "tasks": 120
+  },
+  "gate": {
+    "screen_tasks": 20,
+    "screen": {
+      "rule_based_passed": 0,
+      "identity_passed": 0
+    },
+    "confirm": {
+      "rule_based_passed": 0,
+      "identity_passed": 0,
+      "rule_based_wilson_lower_bound": 0.0,
+      "identity_accuracy": 0.0
+    },
+    "promoted": false,
+    "reason": "Candidate did not strictly beat identity during screen; identity remains champion."
+  }
+}

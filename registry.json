@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "champion": "identity",
+  "agents": {
+    "identity": {
+      "module": "arc_agi.eval.IdentityAgent",
+      "status": "incumbent"
+    },
+    "rule-based-v1": {
+      "module": "agents.RuleBasedAgent",
+      "status": "rejected",
+      "promotion_gate": "screen-confirm-vs-identity",
+      "reason": "0/120 public evaluation tasks; no improvement over identity",
+      "evaluation": "docs/baseline-evaluation.json",
+      "issue": "SOT-1948"
+    }
+  }
+}
