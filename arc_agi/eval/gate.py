@@ -38,6 +38,17 @@ class GateDecision:
     confirm_lower_bound: float | None
 
 
+@dataclass(frozen=True)
+class ComparisonGateDecision:
+    """Candidate-versus-identity screen/confirm promotion result."""
+
+    passed: bool
+    stage: str
+    candidate: GateDecision
+    baseline: GateDecision
+    reason: str
+
+
 def wilson_lower_bound(successes: int, total: int, z_score: float = 1.96) -> float:
     """Calculate the lower endpoint of a Wilson score interval."""
 
@@ -50,7 +61,7 @@ def wilson_lower_bound(successes: int, total: int, z_score: float = 1.96) -> flo
     margin = z_score * sqrt(
         proportion * (1 - proportion) / total + z_squared / (4 * total * total)
     )
-    return (centre - margin) / denominator
+    return max(0.0, (centre - margin) / denominator)
 
 
 def run_screen_confirm(
@@ -74,3 +85,37 @@ def run_screen_confirm(
         confirm,
         lower_bound,
     )
+
+
+def run_comparison_gate(
+    candidate_agent: Agent,
+    baseline_agent: Agent,
+    tasks: Sequence[ArcTask],
+    config: GateConfig,
+) -> ComparisonGateDecision:
+    """Promote only after a screen win and confirm CI lower bound above baseline."""
+
+    candidate = run_screen_confirm(candidate_agent, tasks, config)
+    baseline = run_screen_confirm(baseline_agent, tasks, config)
+    if candidate.screen.accuracy <= baseline.screen.accuracy:
+        return ComparisonGateDecision(
+            False,
+            "screen",
+            candidate,
+            baseline,
+            "candidate did not strictly beat identity during screen",
+        )
+    if candidate.confirm is None or candidate.confirm_lower_bound is None:
+        return ComparisonGateDecision(
+            False, "confirm", candidate, baseline, "candidate did not reach confirm"
+        )
+    baseline_accuracy = (
+        baseline.confirm.accuracy if baseline.confirm is not None else baseline.screen.accuracy
+    )
+    passed = candidate.passed and candidate.confirm_lower_bound > baseline_accuracy
+    reason = (
+        "candidate confirm Wilson lower bound exceeds identity accuracy"
+        if passed
+        else "candidate confirm Wilson lower bound does not exceed identity accuracy"
+    )
+    return ComparisonGateDecision(passed, "confirm", candidate, baseline, reason)

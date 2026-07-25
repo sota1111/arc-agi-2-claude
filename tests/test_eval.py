@@ -6,7 +6,16 @@ import unittest
 from pathlib import Path
 
 from arc_agi.data import TaskFormatError, load_task, load_tasks
-from arc_agi.eval import GateConfig, IdentityAgent, evaluate_agent, run_screen_confirm, score_task
+from agents import RuleBasedAgent
+from arc_agi.eval import (
+    GateConfig,
+    IdentityAgent,
+    evaluate_agent,
+    run_comparison_gate,
+    run_screen_confirm,
+    score_task,
+)
+from arc_agi.models import ArcExample, ArcTask
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -83,6 +92,49 @@ class HarnessTests(unittest.TestCase):
         self.assertFalse(decision.passed)
         self.assertEqual("screen", decision.stage)
         self.assertIsNone(decision.confirm)
+
+
+class RuleBasedAgentTests(unittest.TestCase):
+    def test_selects_rotation_and_returns_two_attempts(self) -> None:
+        task = ArcTask(
+            "rotate",
+            (ArcExample(((1, 2), (3, 4)), ((3, 1), (4, 2))),),
+            (ArcExample(((5, 6), (7, 8)), ((7, 5), (8, 6))),),
+        )
+        attempts = RuleBasedAgent().solve(task)
+        self.assertEqual(2, len(attempts[0]))
+        self.assertIn(task.test[0].output, attempts[0])
+
+    def test_learns_colour_mapping(self) -> None:
+        task = ArcTask(
+            "colour",
+            (ArcExample(((1, 0), (0, 1)), ((2, 0), (0, 2))),),
+            (ArcExample(((0, 1), (1, 0)), ((0, 2), (2, 0))),),
+        )
+        self.assertTrue(score_task(task, RuleBasedAgent().solve(task)).passed)
+
+    def test_comparison_gate_promotes_significant_rotation_improvement(self) -> None:
+        tasks = tuple(
+            ArcTask(
+                f"rotate-{index}",
+                (ArcExample(((1, 2), (3, 4)), ((3, 1), (4, 2))),),
+                (
+                    ArcExample(
+                        ((index + 1, 0), (2, 3)),
+                        ((2, index + 1), (3, 0)),
+                    ),
+                ),
+            )
+            for index in range(16)
+        )
+        decision = run_comparison_gate(
+            RuleBasedAgent(),
+            IdentityAgent(),
+            tasks,
+            GateConfig(6, 0.0, 16, 0.0),
+        )
+        self.assertTrue(decision.passed)
+        self.assertEqual("confirm", decision.stage)
 
 
 if __name__ == "__main__":
