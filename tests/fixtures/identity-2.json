@@ -1,0 +1,4 @@
+{
+  "train": [{"input": [[3]], "output": [[3]]}],
+  "test": [{"input": [[4, 5]], "output": [[4, 5]]}]
+}

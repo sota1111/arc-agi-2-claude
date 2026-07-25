@@ -1,0 +1,14 @@
+{
+  "name": "arc-agi-2-claude",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "lint": "python3 -m compileall -q arc_agi tests",
+    "typecheck": "pyright arc_agi tests",
+    "test": "python3 -m unittest discover -s tests -p 'test_*.py' -v",
+    "e2e": "python3 -m tests.e2e_identity"
+  },
+  "devDependencies": {
+    "pyright": "^1.1.403"
+  }
+}
