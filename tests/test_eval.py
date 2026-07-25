@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 import json
+import os
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -135,6 +138,69 @@ class RuleBasedAgentTests(unittest.TestCase):
         )
         self.assertTrue(decision.passed)
         self.assertEqual("confirm", decision.stage)
+
+
+class KaggleSubmissionTests(unittest.TestCase):
+    def test_main_is_exec_compatible_and_emits_rule_based_submission(self) -> None:
+        repository = Path(__file__).parents[1]
+        source = (repository / "main.py").read_text(encoding="utf-8")
+        challenges = {
+            "rotate": {
+                "train": [
+                    {
+                        "input": [[1, 2], [3, 4]],
+                        "output": [[3, 1], [4, 2]],
+                    }
+                ],
+                "test": [{"input": [[5, 6], [7, 8]]}],
+            },
+            "colour": {
+                "train": [
+                    {
+                        "input": [[1, 0], [0, 1]],
+                        "output": [[2, 0], [0, 2]],
+                    }
+                ],
+                "test": [{"input": [[0, 1], [1, 0]]}],
+            },
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            challenge_path = root / "challenges.json"
+            output_path = root / "nested" / "submission.json"
+            challenge_path.write_text(json.dumps(challenges), encoding="utf-8")
+            environment = {
+                **os.environ,
+                "ARC_CHALLENGES_PATH": str(challenge_path),
+                "ARC_SUBMISSION_PATH": str(output_path),
+                "PYTHONDONTWRITEBYTECODE": "1",
+            }
+            command = (
+                "source = __import__('sys').stdin.read(); "
+                "scope = {'__name__': '__main__'}; "
+                "exec(compile(source, '<kaggle-exec>', 'exec'), scope)"
+            )
+            result = subprocess.run(
+                [sys.executable, "-c", command],
+                input=source,
+                text=True,
+                cwd=root,
+                env=environment,
+                capture_output=True,
+                check=False,
+            )
+
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertNotIn("__file__", source)
+            submission = json.loads(output_path.read_text(encoding="utf-8"))
+            self.assertEqual(
+                submission["rotate"][0]["attempt_1"], [[7, 5], [8, 6]]
+            )
+            self.assertEqual(
+                submission["colour"][0]["attempt_1"], [[0, 2], [2, 0]]
+            )
+            for attempts in submission.values():
+                self.assertEqual(set(attempts[0]), {"attempt_1", "attempt_2"})
 
 
 if __name__ == "__main__":
