@@ -74,6 +74,11 @@ train-consistent candidates remain as groundwork for composition, while the
 evaluation gate keeps identity as champion and skips Kaggle submission. Full
 evidence is in `docs/object-abstraction-evaluation.json`.
 
+`kaggle/kernel/` is the source for the private
+`sota1111/arc-agi-2-claude-champion` Kaggle kernel. Its entry point is
+self-contained and deliberately emits the identity prediction in both attempts,
+matching the incumbent recorded in `registry.json`.
+
 An agent returns candidate attempts grouped by test example. Multiple candidates
 are supported because a test example passes when any attempt matches exactly.
 
