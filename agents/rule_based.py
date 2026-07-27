@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 
 from arc_agi.models import ArcTask, Grid
+from arc_agi.objects import extract_objects, render_objects, select_objects
 
 Program = Callable[[Grid], Grid]
 
@@ -53,6 +54,83 @@ def _tile(grid: Grid, row_factor: int, column_factor: int) -> Grid:
     return tuple(tuple(row * column_factor) for _ in range(row_factor) for row in grid)
 
 
+def _downscale(grid: Grid, row_factor: int, column_factor: int) -> Grid:
+    result: list[tuple[int, ...]] = []
+    for row in range(0, len(grid), row_factor):
+        output_row: list[int] = []
+        for column in range(0, len(grid[0]), column_factor):
+            block = {
+                grid[block_row][block_column]
+                for block_row in range(row, row + row_factor)
+                for block_column in range(column, column + column_factor)
+            }
+            if len(block) != 1:
+                raise ValueError("non-uniform downscale block")
+            output_row.append(block.pop())
+        result.append(tuple(output_row))
+    return tuple(result)
+
+
+def _symmetrize(grid: Grid, axis: str) -> Grid:
+    height, width = len(grid), len(grid[0])
+    result = [list(row) for row in grid]
+    for row in range(height):
+        for column in range(width):
+            mirror = (
+                (row, width - column - 1)
+                if axis == "horizontal"
+                else (height - row - 1, column)
+            )
+            if result[row][column] == 0:
+                result[row][column] = grid[mirror[0]][mirror[1]]
+    return tuple(tuple(row) for row in result)
+
+
+def _panel_combine(grid: Grid, operation: str) -> Grid:
+    panels: tuple[Grid, Grid] | None = None
+    height, width = len(grid), len(grid[0])
+    for column in range(1, width - 1):
+        separator = {grid[row][column] for row in range(height)}
+        if len(separator) == 1 and column == width - column - 1:
+            panels = (
+                tuple(tuple(row[:column]) for row in grid),
+                tuple(tuple(row[column + 1 :]) for row in grid),
+            )
+            break
+    if panels is None:
+        for row in range(1, height - 1):
+            separator = set(grid[row])
+            if len(separator) == 1 and row == height - row - 1:
+                panels = (grid[:row], grid[row + 1 :])
+                break
+    if panels is None:
+        raise ValueError("grid does not contain two equal panels")
+
+    first, second = panels
+    output: list[tuple[int, ...]] = []
+    for first_row, second_row in zip(first, second, strict=True):
+        values: list[int] = []
+        for left, right in zip(first_row, second_row, strict=True):
+            if operation == "and":
+                values.append(left if left != 0 and right != 0 else 0)
+            elif operation == "or":
+                values.append(left or right)
+            elif operation == "xor":
+                values.append((left or right) if bool(left) != bool(right) else 0)
+            else:
+                values.append(left if left != 0 and right == 0 else 0)
+        output.append(tuple(values))
+    return tuple(output)
+
+
+def _object_program(grid: Grid, connectivity: int, mode: str, relation: str) -> Grid:
+    objects = extract_objects(grid, connectivity=connectivity, mode=mode)
+    selected = select_objects(objects, relation)
+    if not selected:
+        raise ValueError("object relation is ambiguous")
+    return render_objects(selected)
+
+
 class RuleBasedAgent:
     """Choose train-consistent programs from a deterministic, bounded DSL.
 
@@ -82,7 +160,30 @@ class RuleBasedAgent:
             _transpose,
             lambda grid: _flip_horizontal(_transpose(grid)),
             _crop_nonzero,
+            lambda grid: _symmetrize(grid, "horizontal"),
+            lambda grid: _symmetrize(grid, "vertical"),
+            lambda grid: _panel_combine(grid, "and"),
+            lambda grid: _panel_combine(grid, "or"),
+            lambda grid: _panel_combine(grid, "xor"),
+            lambda grid: _panel_combine(grid, "difference"),
         ]
+
+        for connectivity in (4, 8):
+            for mode in ("same_color", "nonzero"):
+                for relation in (
+                    "largest",
+                    "smallest",
+                    "unique_color",
+                    "most_objects_color",
+                ):
+                    candidates.append(
+                        lambda grid,
+                        connectivity=connectivity,
+                        mode=mode,
+                        relation=relation: _object_program(
+                            grid, connectivity, mode, relation
+                        )
+                    )
 
         first_input, first_output = pairs[0]
         assert first_output is not None
@@ -98,6 +199,17 @@ class RuleBasedAgent:
                         lambda grid, r=row_factor, c=column_factor: _scale(grid, r, c),
                         lambda grid, r=row_factor, c=column_factor: _tile(grid, r, c),
                     )
+                )
+
+        if (
+            len(first_input) % len(first_output) == 0
+            and len(first_input[0]) % len(first_output[0]) == 0
+        ):
+            row_factor = len(first_input) // len(first_output)
+            column_factor = len(first_input[0]) // len(first_output[0])
+            if row_factor > 1 or column_factor > 1:
+                candidates.append(
+                    lambda grid, r=row_factor, c=column_factor: _downscale(grid, r, c)
                 )
 
         for base in tuple(candidates):
@@ -139,7 +251,10 @@ class RuleBasedAgent:
         mapping: dict[int, int] = {}
         for source, target in pairs:
             assert target is not None
-            transformed = transform(source)
+            try:
+                transformed = transform(source)
+            except (IndexError, ValueError):
+                return None
             if len(transformed) != len(target) or len(transformed[0]) != len(target[0]):
                 return None
             for source_row, target_row in zip(transformed, target, strict=True):

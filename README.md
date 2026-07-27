@@ -12,6 +12,10 @@ ARC-AGI-2 agents.
 - Configurable small-N screen followed by large-N Wilson-bound confirmation
 - Identity-agent unit and end-to-end fixtures
 - Deterministic rule baseline with two-attempt train-consistent DSL search
+- Object extraction with 4/8 connectivity, same-colour/non-zero grouping,
+  bounding boxes, area, colour, holes, symmetry, and centroid features
+- Train-consistent object selection by size, unique colour, or most frequent
+  object colour
 
 The package uses immutable tuple grids internally so predictions cannot mutate task
 data accidentally.
@@ -55,13 +59,20 @@ python3 -m eval.run path/to/tasks --screen-size 20 --confirm-size 120
 ```
 
 The rule DSL covers identity, rotations/reflections, transpose, non-zero crop,
-scaling, tiling, constant output, and learned colour mapping. `registry.json`
-records the candidate and the reproducible promotion decision.
+scaling/downscaling, tiling, panel logic, symmetry completion, object selection,
+constant output, and learned colour mapping. `registry.json` records candidates
+and reproducible promotion decisions.
 
 The SOT-1948 public evaluation at the pinned dataset commit solved 0/20 in
 screen and 0/120 in confirm for both the candidate and identity. The candidate
 therefore was not promoted; `docs/baseline-evaluation.json` preserves the
 evidence and `registry.json` keeps identity as champion.
+
+The SOT-2016 object candidate at the same pinned commit solved 36/1000 training
+tasks (previously 16) and 0/120 evaluation tasks. The reusable object API and
+train-consistent candidates remain as groundwork for composition, while the
+evaluation gate keeps identity as champion and skips Kaggle submission. Full
+evidence is in `docs/object-abstraction-evaluation.json`.
 
 An agent returns candidate attempts grouped by test example. Multiple candidates
 are supported because a test example passes when any attempt matches exactly.
