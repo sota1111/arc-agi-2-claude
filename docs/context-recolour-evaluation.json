@@ -1,0 +1,43 @@
+{
+  "issue": "SOT-2007",
+  "dataset": {
+    "repository": "https://github.com/arcprize/ARC-AGI-2",
+    "commit": "f3283f727488ad98fe575ea6a5ac981e4a188e49"
+  },
+  "candidate": {
+    "family": "same-colour connected-component feature recolouring",
+    "connectivity": [4, 8],
+    "features": ["area", "dimensions", "holes", "border", "color_count"],
+    "activation": "only a mapping that explains every training pair",
+    "unseen_feature_values": "leave the source colour unchanged"
+  },
+  "training": {
+    "cohort": "data/training",
+    "screen_tasks": 20,
+    "baseline_screen_passed": 0,
+    "candidate_screen_passed": 1,
+    "confirm_tasks": 1000,
+    "baseline_confirm_passed": 42,
+    "candidate_confirm_passed": 51,
+    "exact_match_delta": 9,
+    "candidate_wilson_lower_bound": 0.03900075064262791
+  },
+  "evaluation": {
+    "cohort": "data/evaluation",
+    "screen_tasks": 20,
+    "baseline_screen_passed": 0,
+    "candidate_screen_passed": 0,
+    "diagnostic_full_cohort_tasks": 120,
+    "baseline_exact_match": 0,
+    "candidate_exact_match": 0,
+    "exact_match_delta": 0
+  },
+  "decision": {
+    "promoted": false,
+    "reason": "The candidate improved the development cohort but did not strictly beat the incumbent on the independent evaluation screen.",
+    "solver_change": "reverted",
+    "champion": "identity",
+    "registry_updated": false,
+    "kaggle_submission": "skipped because the independent screen did not promote the candidate"
+  }
+}
