@@ -1,0 +1,33 @@
+{
+  "issue": "SOT-2016",
+  "dataset": {
+    "repository": "https://github.com/arcprize/ARC-AGI-2",
+    "commit": "f3283f727488ad98fe575ea6a5ac981e4a188e49"
+  },
+  "training": {
+    "cohort": "data/training",
+    "tasks": 1000,
+    "screen_tasks": 20,
+    "screen_candidate_passed": 1,
+    "confirm_candidate_passed": 36,
+    "previous_candidate_passed": 16,
+    "promoted": true
+  },
+  "evaluation": {
+    "cohort": "data/evaluation",
+    "tasks": 120,
+    "screen_tasks": 20,
+    "screen_candidate_passed": 0,
+    "screen_identity_passed": 0,
+    "confirm_candidate_passed": 0,
+    "confirm_identity_passed": 0,
+    "promoted": false,
+    "reason": "Candidate did not strictly beat identity during screen; identity remains champion."
+  },
+  "decision": {
+    "retain_object_api": true,
+    "retain_solver_candidates": true,
+    "champion": "identity",
+    "kaggle_submission": "skipped because the evaluation gate did not promote the candidate"
+  }
+}

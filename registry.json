@@ -13,6 +13,14 @@
       "reason": "0/120 public evaluation tasks; no improvement over identity",
       "evaluation": "docs/baseline-evaluation.json",
       "issue": "SOT-1948"
+    },
+    "object-rule-based-v2": {
+      "module": "agents.RuleBasedAgent",
+      "status": "rejected",
+      "promotion_gate": "screen-confirm-vs-identity",
+      "reason": "36/1000 training but 0/120 public evaluation tasks; no evaluation improvement over identity",
+      "evaluation": "docs/object-abstraction-evaluation.json",
+      "issue": "SOT-2016"
     }
   }
 }
