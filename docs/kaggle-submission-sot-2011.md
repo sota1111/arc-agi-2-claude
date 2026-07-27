@@ -2,9 +2,11 @@
 
 - Champion registry: `registry.json` → `identity`
 - Kernel: `sota1111/arc-agi-2-claude-champion`
-- Kernel version: `2`
+- Current kernel version: `3`
 - Kernel status: `COMPLETE`
-- Kernel source commit: `e4de49611a7e260495e17208365d87fc0f16d142`
+- Current identity-only source commit: `398b2b0`
+- Submitted kernel version: `2`
+- Submitted source commit: `e4de49611a7e260495e17208365d87fc0f16d142`
 - Generated artifact: `submission.json` (266,131 bytes, 240 tasks)
 - Artifact validation: every task uses the required
   `[{ "attempt_1": grid, "attempt_2": grid }]` schema and both attempts contain
