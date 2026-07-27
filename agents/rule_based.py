@@ -6,6 +6,8 @@ from collections.abc import Callable, Sequence
 
 from arc_agi.models import ArcTask, Grid
 from arc_agi.objects import extract_objects, render_objects, select_objects
+from arc_agi.panels import infer_panels
+from arc_agi.search import bounded_depth_two
 
 Program = Callable[[Grid], Grid]
 
@@ -86,12 +88,15 @@ def _symmetrize(grid: Grid, axis: str) -> Grid:
     return tuple(tuple(row) for row in result)
 
 
-def _panel_combine(grid: Grid, operation: str) -> Grid:
+def _two_panel_combine(grid: Grid, operation: str) -> Grid:
+    """Legacy strict two-panel primitive retained for v2 attempt stability."""
+
     panels: tuple[Grid, Grid] | None = None
     height, width = len(grid), len(grid[0])
     for column in range(1, width - 1):
-        separator = {grid[row][column] for row in range(height)}
-        if len(separator) == 1 and column == width - column - 1:
+        if len({grid[row][column] for row in range(height)}) == 1 and (
+            column == width - column - 1
+        ):
             panels = (
                 tuple(tuple(row[:column]) for row in grid),
                 tuple(tuple(row[column + 1 :]) for row in grid),
@@ -99,16 +104,14 @@ def _panel_combine(grid: Grid, operation: str) -> Grid:
             break
     if panels is None:
         for row in range(1, height - 1):
-            separator = set(grid[row])
-            if len(separator) == 1 and row == height - row - 1:
+            if len(set(grid[row])) == 1 and row == height - row - 1:
                 panels = (grid[:row], grid[row + 1 :])
                 break
     if panels is None:
         raise ValueError("grid does not contain two equal panels")
 
-    first, second = panels
     output: list[tuple[int, ...]] = []
-    for first_row, second_row in zip(first, second, strict=True):
+    for first_row, second_row in zip(*panels, strict=True):
         values: list[int] = []
         for left, right in zip(first_row, second_row, strict=True):
             if operation == "and":
@@ -162,11 +165,16 @@ class RuleBasedAgent:
             _crop_nonzero,
             lambda grid: _symmetrize(grid, "horizontal"),
             lambda grid: _symmetrize(grid, "vertical"),
-            lambda grid: _panel_combine(grid, "and"),
-            lambda grid: _panel_combine(grid, "or"),
-            lambda grid: _panel_combine(grid, "xor"),
-            lambda grid: _panel_combine(grid, "difference"),
         ]
+        for operation in (
+            "and",
+            "or",
+            "xor",
+            "difference",
+        ):
+            candidates.append(
+                lambda grid, operation=operation: _two_panel_combine(grid, operation)
+            )
 
         for connectivity in (4, 8):
             for mode in ("same_color", "nonzero"):
@@ -184,6 +192,20 @@ class RuleBasedAgent:
                             grid, connectivity, mode, relation
                         )
                     )
+
+        for operation in (
+            "first",
+            "last",
+            "unique",
+            "majority",
+            "and",
+            "or",
+            "xor",
+            "difference",
+        ):
+            candidates.append(
+                lambda grid, operation=operation: infer_panels(grid, operation)
+            )
 
         first_input, first_output = pairs[0]
         assert first_output is not None
@@ -212,7 +234,18 @@ class RuleBasedAgent:
                     lambda grid, r=row_factor, c=column_factor: _downscale(grid, r, c)
                 )
 
-        for base in tuple(candidates):
+        primitive_candidates = tuple(candidates)
+        training_pairs = tuple(
+            (source, target) for source, target in pairs if target is not None
+        )
+        compositions = bounded_depth_two(
+            primitive_candidates,
+            training_pairs,
+            beam_width=48,
+            candidate_limit=256,
+        )
+
+        for base in primitive_candidates:
             mapping = self._colour_mapping(pairs, base)
             if mapping is not None:
                 candidates.append(
@@ -221,6 +254,11 @@ class RuleBasedAgent:
                         for row in transform(grid)
                     )
                 )
+
+        # Preserve the established single-step/mapping preference for attempt 1,
+        # then use a distinct composition before the low-information constant
+        # fallback. This keeps the two attempts useful without regressing v2.
+        candidates.extend(compositions)
 
         if all(output == first_output for _, output in pairs):
             candidates.append(lambda _grid, output=first_output: output)

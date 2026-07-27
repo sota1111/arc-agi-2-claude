@@ -21,6 +21,14 @@
       "reason": "36/1000 training but 0/120 public evaluation tasks; no evaluation improvement over identity",
       "evaluation": "docs/object-abstraction-evaluation.json",
       "issue": "SOT-2016"
+    },
+    "compositional-panel-v3": {
+      "module": "agents.RuleBasedAgent",
+      "status": "rejected",
+      "promotion_gate": "screen-confirm-vs-identity",
+      "reason": "42/1000 training but 0/120 public evaluation tasks; no evaluation improvement over identity",
+      "evaluation": "docs/compositional-panel-evaluation.json",
+      "issue": "SOT-2017"
     }
   }
 }
