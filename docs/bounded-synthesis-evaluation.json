@@ -1,0 +1,44 @@
+{
+  "issue": "SOT-2122",
+  "dataset_commit": "f3283f727488ad98fe575ea6a5ac981e4a188e49",
+  "prototype_commit": "a470fc4",
+  "revert_commit": "68a562a",
+  "promoted": false,
+  "champion": "identity",
+  "bounds": {
+    "max_hypotheses": 96,
+    "max_seconds_per_task": 0.25,
+    "max_description_length": 4,
+    "max_selected_programs": 2
+  },
+  "training": {
+    "screen": {
+      "candidate_passed": 0,
+      "identity_passed": 0,
+      "tasks": 20
+    },
+    "confirm": {
+      "candidate_passed": 12,
+      "identity_passed": 0,
+      "tasks": 1000,
+      "candidate_wilson_lower_bound": 0.006877579092159562
+    },
+    "passed": true
+  },
+  "evaluation": {
+    "screen": {
+      "candidate_passed": 0,
+      "identity_passed": 0,
+      "tasks": 20
+    },
+    "confirm": {
+      "candidate_passed": 0,
+      "identity_passed": 0,
+      "tasks": 120,
+      "candidate_wilson_lower_bound": 0.0
+    },
+    "passed": false,
+    "reason": "candidate confirm Wilson lower bound does not exceed identity accuracy"
+  },
+  "conclusion": "symbolic search architecture saturated; architecture-level escalation requires human infrastructure decision"
+}
