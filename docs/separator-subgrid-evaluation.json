@@ -1,0 +1,52 @@
+{
+  "issue": "SOT-2077",
+  "dataset": {
+    "repository": "https://github.com/arcprize/ARC-AGI-2",
+    "commit": "f3283f727488ad98fe575ea6a5ac981e4a188e49"
+  },
+  "candidate": {
+    "description": "equal K×L separator lattice splitting with indexed cell selection, logical reduction, and per-cell majority",
+    "deterministic": true,
+    "offline": true,
+    "cpu_only": true
+  },
+  "training": {
+    "cohort": "data/training",
+    "screen": {
+      "tasks": 20,
+      "candidate_passed": 1,
+      "identity_passed": 0
+    },
+    "confirm": {
+      "tasks": 1000,
+      "candidate_passed": 45,
+      "identity_passed": 0,
+      "previous_candidate_passed": 42,
+      "delta_from_previous_candidate": 3,
+      "candidate_wilson_lower_bound": 0.03379933484284631
+    },
+    "elapsed_seconds": 55.850
+  },
+  "evaluation": {
+    "cohort": "data/evaluation",
+    "screen": {
+      "tasks": 20,
+      "candidate_passed": 0,
+      "identity_passed": 0
+    },
+    "confirm_diagnostic": {
+      "tasks": 120,
+      "candidate_passed": 0,
+      "identity_passed": 0,
+      "candidate_wilson_lower_bound": 0.0
+    },
+    "elapsed_seconds": 17.577,
+    "promoted": false,
+    "reason": "The candidate did not strictly beat identity on the independent evaluation screen."
+  },
+  "decision": {
+    "solver_changes_reverted": true,
+    "champion": "identity",
+    "kaggle_submission": "skipped because the evaluation gate did not promote the candidate"
+  }
+}
