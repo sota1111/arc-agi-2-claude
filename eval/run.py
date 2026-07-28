@@ -5,7 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 
-from agents import RuleBasedAgent
+from agents import RuleBasedAgent, SynthesisBasedAgent
 from arc_agi.data import load_tasks
 from arc_agi.eval import GateConfig, IdentityAgent, run_comparison_gate
 
@@ -13,6 +13,9 @@ from arc_agi.eval import GateConfig, IdentityAgent, run_comparison_gate
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("tasks")
+    parser.add_argument(
+        "--agent", choices=("rule-based", "synthesis"), default="rule-based"
+    )
     parser.add_argument("--screen-size", type=int, default=20)
     parser.add_argument("--confirm-size", type=int)
     parser.add_argument("--screen-min-accuracy", type=float, default=0.0)
@@ -22,7 +25,7 @@ def main() -> int:
     tasks = load_tasks(args.tasks)
     confirm_size = args.confirm_size or len(tasks)
     decision = run_comparison_gate(
-        RuleBasedAgent(),
+        SynthesisBasedAgent() if args.agent == "synthesis" else RuleBasedAgent(),
         IdentityAgent(),
         tasks,
         GateConfig(
