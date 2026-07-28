@@ -1,0 +1,53 @@
+{
+  "issue": "SOT-2076",
+  "dataset": {
+    "repository": "https://github.com/arcprize/ARC-AGI-2",
+    "commit": "f3283f727488ad98fe575ea6a5ac981e4a188e49"
+  },
+  "candidate": {
+    "description": "bounded depth-two search after adding train-derived recolour primitives",
+    "maximum_depth": 2,
+    "beam_width": 48,
+    "candidate_limit": 256,
+    "deterministic": true,
+    "offline": true,
+    "cpu_only": true
+  },
+  "training": {
+    "screen": {
+      "tasks": 20,
+      "candidate_passed": 1,
+      "identity_passed": 0
+    },
+    "confirm": {
+      "tasks": 1000,
+      "candidate_passed": 42,
+      "identity_passed": 0,
+      "candidate_wilson_lower_bound": 0.03122071582802388
+    },
+    "elapsed_seconds": 54.214,
+    "gate_passed": true
+  },
+  "evaluation": {
+    "screen": {
+      "tasks": 20,
+      "candidate_passed": 0,
+      "identity_passed": 0
+    },
+    "confirm_diagnostic": {
+      "tasks": 120,
+      "candidate_passed": 0,
+      "identity_passed": 0,
+      "candidate_wilson_lower_bound": 0.0
+    },
+    "elapsed_seconds": 17.205,
+    "gate_passed": false,
+    "reason": "candidate did not strictly beat identity during screen"
+  },
+  "decision": {
+    "promoted": false,
+    "solver_changes_reverted": true,
+    "champion": "identity",
+    "kaggle_submission": "skipped because the evaluation gate did not promote the candidate"
+  }
+}
