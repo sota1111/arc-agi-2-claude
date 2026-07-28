@@ -24,6 +24,23 @@ def load_submission_module():
 
 
 class KaggleSubmissionTest(unittest.TestCase):
+    def test_cycle4_decision_matches_registry_and_identity_kernel(self):
+        registry = json.loads((ROOT / "registry.json").read_text(encoding="utf-8"))
+        decision = json.loads(
+            (ROOT / "docs" / "cycle4-champion-decision.json").read_text(
+                encoding="utf-8"
+            )
+        )
+
+        self.assertFalse(decision["candidate"]["promoted"])
+        self.assertTrue(decision["candidate"]["prototype_reverted"])
+        self.assertEqual(decision["candidate"]["confirm_passed"], 0)
+        self.assertEqual(decision["candidate"]["confirm_tasks"], 120)
+        self.assertEqual(decision["champion"], registry["champion"])
+        self.assertEqual(decision["champion"], "identity")
+        self.assertEqual(decision["submission"]["status"], "skipped")
+        self.assertEqual(decision["submission"]["existing_submission_ref"], "55016869")
+
     def test_build_submission_matches_identity_champion_schema(self):
         module = load_submission_module()
         challenges = {

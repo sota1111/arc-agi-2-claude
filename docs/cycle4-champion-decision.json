@@ -1,0 +1,29 @@
+{
+  "issue": "SOT-2123",
+  "cycle": 4,
+  "dataset_commit": "f3283f727488ad98fe575ea6a5ac981e4a188e49",
+  "decision_rule": {
+    "fixed_by": "SOT-2121",
+    "screen_tasks": 20,
+    "confirm_tasks": 120,
+    "promotion_condition": "candidate confirm Wilson lower bound strictly exceeds identity confirm accuracy"
+  },
+  "candidate": {
+    "name": "bounded-synthesis",
+    "source_issue": "SOT-2122",
+    "screen_passed": 0,
+    "confirm_passed": 0,
+    "confirm_tasks": 120,
+    "identity_confirm_passed": 0,
+    "identity_confirm_tasks": 120,
+    "candidate_wilson_lower_bound": 0.0,
+    "promoted": false,
+    "prototype_reverted": true
+  },
+  "champion": "identity",
+  "submission": {
+    "status": "skipped",
+    "reason": "No new champion; submitting identity again would duplicate the existing completed SOT-2011 submission.",
+    "existing_submission_ref": "55016869"
+  }
+}
