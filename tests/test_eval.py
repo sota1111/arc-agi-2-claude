@@ -139,6 +139,66 @@ class RuleBasedAgentTests(unittest.TestCase):
         self.assertTrue(decision.passed)
         self.assertEqual("confirm", decision.stage)
 
+    def test_comparison_gate_resolves_zero_screen_tie_on_fixed_confirm_set(
+        self,
+    ) -> None:
+        tasks = tuple(
+            ArcTask(
+                f"task-{index}",
+                (ArcExample(((index,),), ((index + 1,),)),),
+                (ArcExample(((index,),), ((index + 1,),)),),
+            )
+            for index in range(6)
+        )
+
+        class LateImprovementAgent:
+            def solve(self, task):
+                value = int(task.task_id.removeprefix("task-"))
+                output = ((value + 1,),) if value >= 2 else ((99,),)
+                return ((output,),)
+
+        decision = run_comparison_gate(
+            LateImprovementAgent(),
+            IdentityAgent(),
+            tasks,
+            GateConfig(
+                screen_size=2,
+                screen_min_accuracy=0.5,
+                confirm_size=6,
+                confirm_min_lower_bound=0.0,
+                z_score=1.0,
+            ),
+        )
+
+        self.assertEqual(0, decision.candidate.screen.passed_tasks)
+        self.assertEqual(0, decision.baseline.screen.passed_tasks)
+        self.assertIsNotNone(decision.candidate.confirm)
+        self.assertIsNotNone(decision.baseline.confirm)
+        assert decision.candidate.confirm is not None
+        assert decision.baseline.confirm is not None
+        self.assertEqual(4, decision.candidate.confirm.passed_tasks)
+        self.assertEqual(0, decision.baseline.confirm.passed_tasks)
+        self.assertTrue(decision.passed)
+        self.assertEqual("confirm", decision.stage)
+
+    def test_comparison_gate_does_not_confirm_a_screen_loss(self) -> None:
+        tasks = load_tasks(FIXTURES)
+
+        class WrongAgent:
+            def solve(self, task):
+                return (((((9,),)),),) * len(task.test)
+
+        decision = run_comparison_gate(
+            WrongAgent(),
+            IdentityAgent(),
+            tasks,
+            GateConfig(1, 0.5, 2, 0.0),
+        )
+
+        self.assertFalse(decision.passed)
+        self.assertEqual("screen", decision.stage)
+        self.assertIsNone(decision.candidate.confirm)
+
 
 class KaggleSubmissionTests(unittest.TestCase):
     def test_main_is_exec_compatible_and_emits_rule_based_submission(self) -> None:

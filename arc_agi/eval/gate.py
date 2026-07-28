@@ -93,17 +93,29 @@ def run_comparison_gate(
     tasks: Sequence[ArcTask],
     config: GateConfig,
 ) -> ComparisonGateDecision:
-    """Promote only after a screen win and confirm CI lower bound above baseline."""
+    """Promote after a screen win, or a screen tie resolved on the fixed confirm set.
+
+    The screen and confirm cohorts are deterministic prefixes fixed by ``GateConfig``.
+    A screen loss is terminal. A tie is not: both agents are evaluated on the full
+    confirm cohort so improvements outside the screen remain observable.
+    """
 
     candidate = run_screen_confirm(candidate_agent, tasks, config)
     baseline = run_screen_confirm(baseline_agent, tasks, config)
-    if candidate.screen.accuracy <= baseline.screen.accuracy:
+    if candidate.screen.accuracy < baseline.screen.accuracy:
         return ComparisonGateDecision(
             False,
             "screen",
             candidate,
             baseline,
-            "candidate did not strictly beat identity during screen",
+            "candidate scored below identity during screen",
+        )
+    if candidate.screen.accuracy == baseline.screen.accuracy:
+        candidate = _confirm_after_screen(
+            candidate_agent, tasks, config, candidate.screen
+        )
+        baseline = _confirm_after_screen(
+            baseline_agent, tasks, config, baseline.screen
         )
     if candidate.confirm is None or candidate.confirm_lower_bound is None:
         return ComparisonGateDecision(
@@ -119,3 +131,24 @@ def run_comparison_gate(
         else "candidate confirm Wilson lower bound does not exceed identity accuracy"
     )
     return ComparisonGateDecision(passed, "confirm", candidate, baseline, reason)
+
+
+def _confirm_after_screen(
+    agent: Agent,
+    tasks: Sequence[ArcTask],
+    config: GateConfig,
+    screen: EvaluationResult,
+) -> GateDecision:
+    """Evaluate the preconfigured confirm prefix without reapplying screen cutoff."""
+
+    confirm = evaluate_agent(agent, tasks[: config.confirm_size])
+    lower_bound = wilson_lower_bound(
+        confirm.passed_tasks, confirm.total_tasks, config.z_score
+    )
+    return GateDecision(
+        lower_bound >= config.confirm_min_lower_bound,
+        "confirm",
+        screen,
+        confirm,
+        lower_bound,
+    )
