@@ -1,0 +1,82 @@
+{
+  "issue": "SOT-2352",
+  "parent": "SOT-2348",
+  "cycle": 1,
+  "child": 3,
+  "axis": "external-mechanism-diverse-primitive-dsl-ensemble-plus-augmentation-voting-ttt",
+  "result": "rejected",
+  "champion": "identity",
+  "champion_changed": false,
+  "kaggle_submission": "skipped",
+  "dataset": {
+    "repo": "arcprize/ARC-AGI-2",
+    "commit": "f3283f727488ad98fe575ea6a5ac981e4a188e49",
+    "evaluation_tasks": 120,
+    "training_tasks": 1000
+  },
+  "mechanism": {
+    "name": "diverse-primitive DSL ensemble + augmentation-voting test-time adaptation",
+    "modules": [
+      "arc_agi/ensemble.py",
+      "agents/ensemble_agent.py",
+      "eval/run_external.py",
+      "tests/test_ensemble.py"
+    ],
+    "components": [
+      {
+        "name": "diverse-primitive DSL + bounded compositional search",
+        "source": "Icecuber (Johan Sokrates Wind), 1st place ARC 2020 Kaggle challenge -- ~140 grid transforms under depth-limited search (public winning solution)",
+        "reimplemented_from_scratch": true,
+        "primitive_families": [
+          "geometry (D4) + learned colour map",
+          "crop-to-content",
+          "scale / tile / downscale",
+          "D4 mirror/fractal block layouts",
+          "symmetry-repair (occlusion completion)",
+          "periodic-tiling completion",
+          "panel algebra (first/last/unique/majority/and/or/xor/difference)",
+          "connected-component ops (keep/crop/denoise)",
+          "constant output"
+        ],
+        "note": "parametric structural rules (generalise by construction), not memorised cell tables -- deliberately unlike the SOT-2351 exact windowed lookup that overfit"
+      },
+      {
+        "name": "test-time augmentation + voting (weightless TTT)",
+        "source": "MindsAI-style test-time-adaptation / augmentation-voting ensembles (public ARC-AGI-1 leaders)",
+        "mechanism": "re-run the full synthesis under a D4 + colour-permutation augmentation set; each augmentation votes on the test prediction mapped back through its inverse; majority grid wins. Regularises away programs that only fit the raw orientation.",
+        "weights_required": false
+      }
+    ]
+  },
+  "promotion_gate": {
+    "name": "screen-confirm-vs-identity",
+    "cohort": "public evaluation (120)",
+    "screen_size": 20,
+    "confirm_size": 120,
+    "condition": "candidate confirm Wilson lower bound must strictly exceed identity accuracy (>=1 evaluation task solved)",
+    "seed_analogue": "augmentation-subset variant",
+    "variants": [
+      {"variant": 0, "screen_candidate": 0, "screen_identity": 0, "confirm_candidate": 0, "confirm_identity": 0, "confirm_tasks": 120, "wilson_lower_bound": 0.0, "passed": false},
+      {"variant": 1, "screen_candidate": 0, "screen_identity": 0, "confirm_candidate": 0, "confirm_identity": 0, "confirm_tasks": 120, "wilson_lower_bound": 0.0, "passed": false},
+      {"variant": 2, "screen_candidate": 0, "screen_identity": 0, "confirm_candidate": 0, "confirm_identity": 0, "confirm_tasks": 120, "wilson_lower_bound": 0.0, "passed": false}
+    ],
+    "sign_stable": true,
+    "passed": false,
+    "reason": "candidate confirm Wilson lower bound does not exceed identity accuracy; candidate solves 0/120 evaluation tasks under every augmentation-subset variant (sign-stable tie with identity)"
+  },
+  "training_cohort_evidence": {
+    "note": "evidence only, NOT the promotion gate -- proves the mechanism is genuinely general, not a no-op",
+    "screen_size": 20,
+    "confirm_size": 200,
+    "screen_candidate": 1,
+    "screen_identity": 0,
+    "confirm_candidate": 7,
+    "confirm_identity": 0,
+    "wilson_lower_bound": 0.017055324637357108,
+    "passed": true,
+    "solved_task_ids": ["00576224", "0c786b71", "0d3d703e", "1cf80156", "1d0a4b61", "1f85a75f", "23b5c85d"],
+    "interpretation": "On the first 200 training tasks the candidate solves 7 end-to-end (identity 0), passing the gate on train. The same solver scores 0/120 on evaluation. The 7-vs-0 training win collapsing to a 0-vs-0 evaluation tie is the canonical ARC-AGI-2 train->eval generalization gap, now reproduced with a MORE general mechanism than SOT-2351's exact tables."
+  },
+  "decision": "non-promotion: revert the mechanism code (arc_agi/ensemble.py, agents/ensemble_agent.py, eval/run_external.py, tests/test_ensemble.py); retain this evaluation doc and the ledger entry as evidence. Champion stays identity; registry.json unchanged; no Kaggle submission.",
+  "next_rung": "The diverse-primitive DSL + augmentation voting is a genuinely more general mechanism than SOT-2351's exact tables, yet still 0/120 on evaluation. This closes the pure-Python program-synthesis + test-time-augmentation branch of the escalation ladder for this competition. The remaining ARC-AGI-2 evaluation families are constructed to resist compositional program search; the only unexhausted rung is a learned/neural test-time-training mechanism (LLM-guided induction or a fine-tuned TTT model with imported weights + offline exec-compatible inference), which is a substantially larger port. Recommend advancing the parent SOT-2348 to that rung or setting the target to maintain if the compute budget for a weight-bearing port is unavailable."
+}
