@@ -1,0 +1,24 @@
+{
+  "cycle": 2,
+  "lineage": "claude",
+  "reference_notebook": "https://www.kaggle.com/code/koushikrudra/failed-in-aimo",
+  "reference_mechanism": "weight-bearing GPU TTT: fine-tuned Qwen ~4B via unsloth LoRA on 4x L4 + beam/augmentation decoder, plus a Qwen2.5-Coder-7B verified-induction (Leg C) pre-pass with monotonic two-attempt merge",
+  "portability_verdict": "non-portable",
+  "portability_reason": "score source is GPU model weights; claude kernel is enable_gpu=false, enable_internet=false, model_sources=[]. Portable residue (verified-induction DSL + monotonic two-attempt merge) already exists in main.py/_solve and agents.RuleBasedAgent.",
+  "dataset": {
+    "repo": "arcprize/ARC-AGI-2",
+    "split": "evaluation",
+    "tasks": 120
+  },
+  "measurements": {
+    "identity_eval": "0/120",
+    "champion_main_py_dsl_eval": "0/120",
+    "champion_attempt1_exact_test_hits": "0/167",
+    "rule_based_agent_eval": "0/120",
+    "rule_based_agent_train_200": "10/200"
+  },
+  "decision": "non-promotion; champion=identity unchanged; registry.json unchanged; main.py unchanged (duplicate fingerprint of 2026-07-29 public=0.00 submission)",
+  "kaggle_submission": "skipped-no-new-artifact-and-daily-cap-consumed-by-gpt",
+  "daily_cap_note": "arc-prize-2026-arc-agi-2 daily cap 1/day (alternate mode) already used today by gpt lineage ref 55206361 at 2026-08-03T08:00Z",
+  "next_rung": "weight-bearing TTT / LLM-guided induction with fine-tuned weights imported as an offline Kaggle dataset; requires GPU + imported weights the current claude kernel forbids"
+}
