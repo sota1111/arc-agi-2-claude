@@ -4,10 +4,16 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 
+from arc_agi.local_rules import (
+    apply_local_rule,
+    apply_object_recolour,
+    learn_local_rule,
+    learn_object_recolour,
+)
 from arc_agi.models import ArcTask, Grid
 from arc_agi.objects import extract_objects, render_objects, select_objects
 from arc_agi.panels import infer_panels
-from arc_agi.search import bounded_depth_two
+from arc_agi.search import bounded_depth_three, bounded_depth_two
 
 Program = Callable[[Grid], Grid]
 
@@ -244,6 +250,16 @@ class RuleBasedAgent:
             beam_width=48,
             candidate_limit=256,
         )
+        # Depth-3 (SOT-2351): budget-guarded, deterministic extract->transform->
+        # place search over the widened vocabulary. Node/beam/candidate caps keep
+        # it within Kaggle runtime without any wall-clock dependence.
+        compositions_three = bounded_depth_three(
+            primitive_candidates,
+            training_pairs,
+            beam_width=24,
+            candidate_limit=32,
+            node_budget=6000,
+        )
 
         for base in primitive_candidates:
             mapping = self._colour_mapping(pairs, base)
@@ -255,10 +271,18 @@ class RuleBasedAgent:
                     )
                 )
 
+        # Object/neighbourhood-conditioned rewrite (SOT-2351): the primitive class
+        # SOT-2350 identified as missing for the dominant same_shape_local_edit
+        # family. Each learner returns None unless every train pair is consistent
+        # with the mechanism, so a returned candidate fits train by construction
+        # and, for genuinely local/object rules, generalises to the test grid.
+        candidates.extend(self._learned_rewrites(training_pairs))
+
         # Preserve the established single-step/mapping preference for attempt 1,
         # then use a distinct composition before the low-information constant
         # fallback. This keeps the two attempts useful without regressing v2.
         candidates.extend(compositions)
+        candidates.extend(compositions_three)
 
         if all(output == first_output for _, output in pairs):
             candidates.append(lambda _grid, output=first_output: output)
@@ -281,6 +305,50 @@ class RuleBasedAgent:
         if len(selected) == 1:
             selected.append(lambda grid: grid)
         return tuple(selected)
+
+    @staticmethod
+    def _learned_rewrites(
+        training_pairs: Sequence[tuple[Grid, Grid]],
+    ) -> list[Program]:
+        """Programs learned from train for the object/neighbourhood rewrite class.
+
+        Each learner is train-fitted and returns ``None`` when the mechanism does
+        not explain every pair, so only train-consistent rewrites are produced.
+        """
+
+        learned: list[Program] = []
+        for radius in (1,):
+            table = learn_local_rule(training_pairs, radius)
+            if table is not None:
+                learned.append(
+                    lambda grid, table=table, radius=radius: apply_local_rule(
+                        grid, table, radius
+                    )
+                )
+        for connectivity in (4, 8):
+            for mode in ("same_color", "nonzero"):
+                for feature in ("cell_count_rank", "area", "holes", "bbox_shape"):
+                    mapping = learn_object_recolour(
+                        training_pairs,
+                        connectivity=connectivity,
+                        mode=mode,
+                        feature=feature,
+                    )
+                    if mapping is not None:
+                        learned.append(
+                            lambda grid,
+                            mapping=mapping,
+                            connectivity=connectivity,
+                            mode=mode,
+                            feature=feature: apply_object_recolour(
+                                grid,
+                                mapping,
+                                connectivity=connectivity,
+                                mode=mode,
+                                feature=feature,
+                            )
+                        )
+        return learned
 
     @staticmethod
     def _colour_mapping(
