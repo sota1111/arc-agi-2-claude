@@ -1,0 +1,56 @@
+{
+  "issue": "SOT-2351",
+  "parent": "SOT-2348",
+  "depends_on": "SOT-2350",
+  "axis": "depth-three-compositional-and-object-neighbourhood-rewrite",
+  "result": "rejected",
+  "champion": "identity",
+  "kaggle_submission": "skipped",
+  "dataset": {
+    "repository": "https://github.com/arcprize/ARC-AGI-2",
+    "commit": "f3283f727488ad98fe575ea6a5ac981e4a188e49",
+    "eval_split": "evaluation",
+    "train_split": "training"
+  },
+  "implementation": {
+    "new_primitive_class": "object/neighbourhood-conditioned rewrite",
+    "modules": [
+      "arc_agi/local_rules.py (learned neighbourhood-keyed cell rewrite; object-context recolour)",
+      "arc_agi/search.py (bounded_depth_three: beam/candidate/node budget, deterministic)"
+    ],
+    "deterministic": true,
+    "exec_compatible": true,
+    "depth_three_budget": {"beam_width": 24, "candidate_limit": 32, "node_budget": 6000, "wall_clock_used": false}
+  },
+  "promotion_gate": "screen-confirm-vs-identity (eval cohort)",
+  "eval_cohort_gate": {
+    "command": "python3 -m eval.run <ARC-AGI-2>/data/evaluation --screen-size 20 --confirm-size 120",
+    "passed": false,
+    "stage": "confirm",
+    "reason": "candidate confirm Wilson lower bound does not exceed identity accuracy",
+    "screen": {"candidate_passed": 0, "identity_passed": 0, "tasks": 20},
+    "confirm": {"candidate_passed": 0, "identity_passed": 0, "tasks": 120, "candidate_wilson_lower_bound": 0.0}
+  },
+  "eval_coverage_diagnostic": {
+    "note": "Re-ran the SOT-2350 family taxonomy against the NEW solver to isolate the effect of the added primitive class. dsl_train_fit rose from 0 (SOT-2350 baseline) to 4; every gained task is a GENERALIZATION gap (fits train, wrong on held-out test), so end-to-end solves stayed 0.",
+    "baseline_sot2350": {"dsl_train_fit": 0, "dsl_solves_test": 0, "coverage_gap": 120, "generalization_gap": 0},
+    "with_new_primitives": {"dsl_train_fit": 4, "dsl_solves_test": 0, "coverage_gap": 116, "generalization_gap": 4},
+    "family_gap_table_with_new_primitives": {
+      "same_shape_local_edit": {"total": 80, "dsl_train_fit": 4, "dsl_solves_test": 0, "coverage_gap": 76, "generalization_gap": 4},
+      "size_change_novel": {"total": 36, "dsl_train_fit": 0, "dsl_solves_test": 0, "coverage_gap": 36, "generalization_gap": 0},
+      "panel_subgrid": {"total": 3, "dsl_train_fit": 0, "dsl_solves_test": 0, "coverage_gap": 3, "generalization_gap": 0},
+      "symmetry_completion": {"total": 1, "dsl_train_fit": 0, "dsl_solves_test": 0, "coverage_gap": 1, "generalization_gap": 0}
+    }
+  },
+  "train_cohort_gate": {
+    "command": "python3 -m eval.run <ARC-AGI-2>/data/training --screen-size 20 --confirm-size 1000",
+    "passed": true,
+    "stage": "confirm",
+    "reason": "candidate confirm Wilson lower bound exceeds identity accuracy",
+    "screen": {"candidate_passed": 2, "identity_passed": 0, "tasks": 20},
+    "confirm": {"candidate_passed": 60, "identity_passed": 0, "tasks": 1000, "candidate_wilson_lower_bound": 0.046896260125365796},
+    "note": "Training-cohort pass only; NOT the promotion gate. 60/1000 solved end-to-end (identity 0) is the best in the lineage (v2 36/1000, v3 42/1000) but does not transfer to the evaluation split (0/120). Canonical ARC-AGI-2 train->eval generalization gap."
+  },
+  "decision": "Non-promotion. The added neighbourhood/object rewrite class is a genuine vocabulary extension (first non-zero eval train_fit on same_shape_local_edit), but exact windowed local tables overfit the train pairs and do not generalize to the held-out ARC-AGI-2 evaluation test grids (4 train_fit -> 0 solves). The screen->confirm-vs-identity gate therefore rejects it (candidate 0/120 == identity 0/120). Per the acceptance contract the solver changes are reverted; this evidence is retained and the champion stays identity. No Kaggle submission.",
+  "next_rung": "The failure decomposition shifted from a PURE coverage gap (SOT-2350) to 116 coverage + 4 generalization. The generalization slice needs a less-overfit, parametric/relational rule representation (or a selection prior) rather than exact 3x3 tables; the 116-task coverage remainder still needs new mechanisms (content-addressed construction for size_change_novel; child-3 external knowledge)."
+}
