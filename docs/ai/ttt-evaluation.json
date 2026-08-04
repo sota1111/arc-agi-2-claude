@@ -1,0 +1,29 @@
+{
+  "passed": false,
+  "stage": "confirm",
+  "reason": "candidate confirm Wilson lower bound does not exceed identity accuracy",
+  "screen": {
+    "candidate_passed": 0,
+    "identity_passed": 0,
+    "tasks": 20
+  },
+  "confirm": {
+    "candidate_passed": 0,
+    "identity_passed": 0,
+    "tasks": 120,
+    "candidate_wilson_lower_bound": 0.0
+  },
+  "mode": "ttt",
+  "base_dir": "/tmp/sft-2392/sft-base-0.5b",
+  "num_tasks": 120,
+  "elapsed_seconds": 7780.8,
+  "config": {
+    "ttt_steps": 32,
+    "num_train_aug": 8,
+    "num_infer_aug": 6,
+    "lora_r": 16,
+    "lr": 0.0001,
+    "max_new_tokens": 768,
+    "seed": 0
+  }
+}
