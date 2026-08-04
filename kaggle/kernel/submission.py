@@ -40,9 +40,16 @@ prompt format is byte-synced with ``arc_agi/sft.py`` / the SOT-2390 kernel promp
 so the TTT training data and the submission-time decode share one exact format.
 
 TTT budget knobs are environment-controlled (``ARC_TTT_STEPS`` /
-``ARC_TTT_TRAIN_AUG`` / ``ARC_TTT_INFER_AUG`` / ``ARC_TTT_MAX_NEW_TOKENS`` / ...);
-the defaults here are safe and the final budget calibration for the selected
-compute tier is owned by the sibling child SOT-2432.
+``ARC_TTT_TRAIN_AUG`` / ``ARC_TTT_INFER_AUG`` / ``ARC_TTT_MAX_NEW_TOKENS`` /
+``ARC_TTT_TASK_TIMEOUT`` / ...).  SOT-2432 calibrated the defaults for the
+selected compute-optimal open-weight tier (Qwen3-4B class, Apache-2.0) so that
+240 tasks x (per-task TTT + augmentation decode) fit the Kaggle L4x4 / 12h budget
+with margin; the derivation is recorded in ``docs/ai/ttt-compute-budget.{md,json}``.
+A per-task wall-clock timeout (``ARC_TTT_TASK_TIMEOUT``, default 150s) hard-caps
+each task: when TTT + decode overruns the budget the kernel abandons ``attempt_1``
+and falls back to the identity floor for that task, so even if *every* task times
+out the run still finishes inside 12h (240 x 150s = 10h) without regressing below
+identity.
 
 Safety invariant (identity non-regression): when no base model is loadable — every
 environment we can verify here, and any GPU-less Kaggle run — the kernel emits
@@ -58,6 +65,7 @@ import glob
 import json
 import os
 import random
+import time
 
 
 DEFAULT_CHALLENGE_PATHS = (
@@ -497,22 +505,29 @@ def _env_float(name, default):
 
 
 class _TttConfig:
-    """Per-task TTT budget, environment-controlled with safe defaults.
+    """Per-task TTT budget, environment-controlled with calibrated defaults.
 
-    Defaults mirror ``eval/ttt_agent.py``'s ``TttConfig``; SOT-2432 owns the final
-    budget calibration for the selected compute tier.
+    SOT-2432 calibrated these defaults for the selected compute-optimal tier
+    (Qwen3-4B class) so 240 tasks fit the Kaggle L4x4 / 12h budget with margin;
+    see ``docs/ai/ttt-compute-budget.{md,json}``.  ``eval/ttt_agent.py``'s
+    ``TttConfig`` mirrors the same budget knobs for the offline screen/confirm eval.
     """
 
     def __init__(self):
         self.seed = _env_int("ARC_TTT_SEED", 0)
         self.lora_r = _env_int("ARC_TTT_LORA_R", 16)
         self.lr = _env_float("ARC_TTT_LR", 1e-4)
-        self.ttt_steps = _env_int("ARC_TTT_STEPS", 32)
+        self.ttt_steps = _env_int("ARC_TTT_STEPS", 24)
         self.batch_size = _env_int("ARC_TTT_BATCH", 1)
         self.num_train_aug = _env_int("ARC_TTT_TRAIN_AUG", 8)
-        self.num_infer_aug = _env_int("ARC_TTT_INFER_AUG", 6)
+        self.num_infer_aug = _env_int("ARC_TTT_INFER_AUG", 4)
         self.max_seq_len = _env_int("ARC_TTT_MAX_SEQ_LEN", 768)
-        self.max_new_tokens = _env_int("ARC_TTT_MAX_NEW_TOKENS", 640)
+        self.max_new_tokens = _env_int("ARC_TTT_MAX_NEW_TOKENS", 768)
+        # Per-task wall-clock hard cap (seconds).  <=0 disables the timeout.  When
+        # a task's TTT + decode overruns this budget the solver abandons attempt_1
+        # and falls back to the identity floor, guaranteeing the whole 240-task run
+        # finishes inside the Kaggle 12h wall even in the worst case.
+        self.per_task_timeout = _env_float("ARC_TTT_TASK_TIMEOUT", 150.0)
         self.grad_checkpoint = os.environ.get("ARC_TTT_GRAD_CKPT", "1") not in (
             "0",
             "false",
@@ -531,14 +546,28 @@ class _TttSolver:
     given) is called after each task to unload that task's adapter.  ``attempt_1``
     is the voted prediction; ``attempt_2`` is always the identity floor, so the
     pillar can only add solves above identity, never regress below it.
+
+    A per-task wall-clock budget (``config.per_task_timeout``) bounds each task:
+    the elapsed clock is measured from just before ``decode_for_task`` (so a slow
+    per-task LoRA train counts against the budget too), and once the budget is
+    exceeded the remaining decodes are skipped and ``attempt_1`` falls back to the
+    identity floor.  ``time_fn`` is injectable so the timeout is deterministically
+    testable without a real GPU.
     """
 
-    def __init__(self, decode_for_task, reset=None, config=None):
+    def __init__(self, decode_for_task, reset=None, config=None, time_fn=None):
         self._decode_for_task = decode_for_task
         self._reset = reset
         self.config = config or _TttConfig()
+        self._time_fn = time_fn or time.monotonic
 
     def solve(self, task):
+        timeout = self.config.per_task_timeout
+        start = self._time_fn()
+
+        def over_budget():
+            return timeout > 0 and (self._time_fn() - start) >= timeout
+
         generate = self._decode_for_task(task)
         infer_augs = _make_augmentations(
             self.config.num_infer_aug, seed=self.config.seed + 1
@@ -546,15 +575,26 @@ class _TttSolver:
         attempts = []
         for test in task["test"]:
             identity = test["input"]
+            # If training (or an earlier test) already blew the per-task budget,
+            # emit the identity floor without spending more decode time.
+            if over_budget():
+                attempts.append({"attempt_1": identity, "attempt_2": identity})
+                continue
             candidates = []
+            budget_hit = False
             for aug, prompt in _inference_prompts(task, identity, infer_augs):
+                if over_budget():
+                    budget_hit = True
+                    break
                 try:
                     completion = generate(prompt)
                 except Exception:
                     completion = ""
                 parsed = _text_to_grid(completion)
                 candidates.append(aug.invert(parsed) if parsed is not None else None)
-            voted = _vote(candidates)
+            # A task that ran out of budget mid-decode is abandoned to the identity
+            # floor rather than voting on an incomplete candidate set.
+            voted = None if budget_hit else _vote(candidates)
             if voted is None:
                 attempts.append({"attempt_1": identity, "attempt_2": identity})
             else:
@@ -689,6 +729,14 @@ class _GpuTttEngine:
             [p for p in model.parameters() if p.requires_grad], lr=self.config.lr
         )
 
+        # Reserve most of the per-task budget for training but leave headroom for
+        # decode, so training alone can never consume the whole per-task timeout
+        # (the solver-level timeout then guards the decode phase).  <=0 disables.
+        timeout = self.config.per_task_timeout
+        train_deadline = (
+            time.monotonic() + max(1.0, timeout * 0.6) if timeout > 0 else None
+        )
+
         rng = torch.Generator().manual_seed(self.config.seed)
         step = 0
         while step < self.config.ttt_steps:
@@ -709,6 +757,8 @@ class _GpuTttEngine:
                 step += 1
                 if step >= self.config.ttt_steps:
                     break
+            if train_deadline is not None and time.monotonic() >= train_deadline:
+                break  # per-task budget nearly spent; stop training, decode with what we have
         return model
 
     def _generate(self, model, prompt):

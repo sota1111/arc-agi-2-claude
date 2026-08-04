@@ -225,6 +225,7 @@ class ConfigEnvTests(unittest.TestCase):
             "ARC_TTT_INFER_AUG": "2",
             "ARC_TTT_MAX_NEW_TOKENS": "128",
             "ARC_TTT_LORA_R": "8",
+            "ARC_TTT_TASK_TIMEOUT": "42.5",
             "ARC_TTT_GRAD_CKPT": "0",
         }
         previous = {k: os.environ.get(k) for k in overrides}
@@ -236,6 +237,7 @@ class ConfigEnvTests(unittest.TestCase):
             self.assertEqual(config.num_infer_aug, 2)
             self.assertEqual(config.max_new_tokens, 128)
             self.assertEqual(config.lora_r, 8)
+            self.assertEqual(config.per_task_timeout, 42.5)
             self.assertFalse(config.grad_checkpoint)
         finally:
             for key, value in previous.items():
@@ -244,13 +246,121 @@ class ConfigEnvTests(unittest.TestCase):
                 else:
                     os.environ[key] = value
 
-    def test_defaults_mirror_ttt_agent(self) -> None:
+    def test_calibrated_defaults(self) -> None:
+        # SOT-2432 calibrated budget for the compute-optimal 4B tier on L4x4/12h.
         config = self.kernel._TttConfig()
-        self.assertEqual(config.ttt_steps, 32)
+        self.assertEqual(config.ttt_steps, 24)
         self.assertEqual(config.num_train_aug, 8)
-        self.assertEqual(config.num_infer_aug, 6)
-        self.assertEqual(config.max_new_tokens, 640)
+        self.assertEqual(config.num_infer_aug, 4)
+        self.assertEqual(config.max_new_tokens, 768)
+        self.assertEqual(config.per_task_timeout, 150.0)
         self.assertTrue(config.grad_checkpoint)
+
+
+class SolverTimeoutTests(unittest.TestCase):
+    """Per-task wall-clock timeout abandons attempt_1 to the identity floor.
+
+    Deterministic (no GPU): an injected ``time_fn`` fake clock and a stub decoder
+    that advances that clock make the budget outcome fully reproducible.
+    """
+
+    def setUp(self) -> None:
+        self.kernel = load_submission_module()
+
+    def _config(self, timeout, infer_aug=4):
+        config = self.kernel._TttConfig()
+        config.per_task_timeout = timeout
+        config.num_infer_aug = infer_aug
+        return config
+
+    def test_timeout_mid_decode_falls_back_to_identity(self) -> None:
+        module = self.kernel
+        clock = {"t": 0.0}
+
+        def time_fn():
+            return clock["t"]
+
+        def decode_for_task(task):
+            def gen(prompt):
+                clock["t"] += 80.0  # each decode "costs" 80s of the budget
+                grid = module._text_to_grid(prompt)
+                return module._grid_to_text(grid)
+
+            return gen
+
+        # timeout=150 → decode #1 (t=80, ok) then #2 pushes t=160 → #3 over budget
+        # → abandon → identity floor for both attempts.
+        solver = module._TttSolver(
+            decode_for_task, config=self._config(150.0), time_fn=time_fn
+        )
+        submission = module.build_submission({"t": _IDENTITY_TASK}, solver=solver)
+        self.assertEqual(submission["t"][0]["attempt_1"], [[5, 6], [7, 8]])
+        self.assertEqual(submission["t"][0]["attempt_2"], [[5, 6], [7, 8]])
+
+    def test_slow_train_over_budget_yields_identity(self) -> None:
+        module = self.kernel
+        clock = {"t": 0.0}
+
+        def time_fn():
+            return clock["t"]
+
+        def decode_for_task(task):
+            # Simulate a per-task LoRA train that alone overran the budget.
+            clock["t"] += 200.0
+
+            def gen(prompt):  # must never be called once over budget
+                raise AssertionError("decode should be skipped when over budget")
+
+            return gen
+
+        solver = module._TttSolver(
+            decode_for_task, config=self._config(150.0), time_fn=time_fn
+        )
+        submission = module.build_submission({"t": _IDENTITY_TASK}, solver=solver)
+        self.assertEqual(submission["t"][0]["attempt_1"], [[5, 6], [7, 8]])
+        self.assertEqual(submission["t"][0]["attempt_2"], [[5, 6], [7, 8]])
+
+    def test_within_budget_still_recovers_via_vote(self) -> None:
+        module = self.kernel
+        clock = {"t": 0.0}
+
+        def time_fn():
+            return clock["t"]
+
+        def decode_for_task(task):
+            def gen(prompt):
+                clock["t"] += 1.0  # comfortably within the 150s budget
+                grid = module._text_to_grid(prompt)
+                return module._grid_to_text(grid)
+
+            return gen
+
+        solver = module._TttSolver(
+            decode_for_task, config=self._config(150.0), time_fn=time_fn
+        )
+        submission = module.build_submission({"t": _IDENTITY_TASK}, solver=solver)
+        self.assertEqual(submission["t"][0]["attempt_1"], [[5, 6], [7, 8]])
+
+    def test_timeout_disabled_never_fires(self) -> None:
+        module = self.kernel
+        clock = {"t": 0.0}
+
+        def time_fn():
+            return clock["t"]
+
+        def decode_for_task(task):
+            def gen(prompt):
+                clock["t"] += 10_000.0  # would trip any positive budget
+                grid = module._text_to_grid(prompt)
+                return module._grid_to_text(grid)
+
+            return gen
+
+        solver = module._TttSolver(
+            decode_for_task, config=self._config(0.0), time_fn=time_fn
+        )
+        submission = module.build_submission({"t": _IDENTITY_TASK}, solver=solver)
+        self.assertEqual(submission["t"][0]["attempt_1"], [[5, 6], [7, 8]])
 
 
 if __name__ == "__main__":
