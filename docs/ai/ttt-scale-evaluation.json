@@ -1,0 +1,63 @@
+{
+  "issue": "SOT-2433",
+  "cycle": 3,
+  "axis": "integrated-per-task-lora-ttt-at-4b-tier-screen-confirm-vs-identity",
+  "result": "rejected",
+  "champion": "identity",
+  "champion_changed": false,
+  "kaggle_submission": "skipped-non-promotion",
+  "tier": {
+    "name": "Qwen3-4B-Instruct-2507",
+    "arch": "Qwen3ForCausalLM",
+    "params_b": 4,
+    "dtype": "bfloat16",
+    "base_dir": "/home/vscode/.arc-models/qwen3-4b",
+    "kaggle_model_sources": "qwen-lm/qwen-3/transformers/4b",
+    "loaded_real_gpu": "RTX 3080 Ti 12GB (bf16 ~8GB fits; 7B ~14GB could not)"
+  },
+  "eval_split": {
+    "name": "ARC-AGI-2 public evaluation",
+    "pin": "f3283f727488ad98fe575ea6a5ac981e4a188e49",
+    "tasks": 120,
+    "test_inputs": 167,
+    "path": "/tmp/ARC-AGI-2/data/evaluation"
+  },
+  "decode_path": "submission-identical (arc_agi.ttt inference_prompts + submission._text_to_grid parser + augmentation-inversion + majority vote; attempt_1=voted, attempt_2=identity floor)",
+  "gate": {
+    "type": "screen->confirm-vs-identity (Wilson LB)",
+    "passed": false,
+    "stage": "confirm",
+    "reason": "candidate confirm Wilson lower bound does not exceed identity accuracy",
+    "screen": {
+      "candidate_passed": 0,
+      "identity_passed": 0,
+      "tasks": 20,
+      "outcome": "tie -> proceed to confirm"
+    },
+    "confirm": {
+      "candidate_passed": 0,
+      "identity_passed": 0,
+      "tasks": 120,
+      "candidate_wilson_lower_bound": 0.0
+    }
+  },
+  "run": {
+    "mode": "ttt",
+    "stub": false,
+    "real_gpu": true,
+    "elapsed_seconds": 8292.2,
+    "config": {
+      "ttt_steps": 24,
+      "num_train_aug": 8,
+      "num_infer_aug": 4,
+      "lora_r": 16,
+      "lr": 0.0001,
+      "max_new_tokens": 768,
+      "max_seq_len": 768,
+      "seed": 0,
+      "decode": "greedy"
+    }
+  },
+  "interpretation": "Scaling the SFT/base tier from the 0.5B proxy (SOT-2391, 0/120) to a 4B open-weight instruct model (~8x params) with the identical integrated per-task LoRA TTT pillar and submission-identical decode still yields 0/120 == identity on ARC-AGI-2 public-eval. The mechanism (SOT-2431) runs end-to-end at 4B, but a plain 4B instruct base with per-task LoRA TTT does not cross the ARC-AGI-2 train->eval generalization wall. Sign-stable with cycle-1 (SOT-2350/2351/2352), failed-in-aimo, SFT-base-alone (SOT-2392), and 0.5B TTT (SOT-2391).",
+  "raw_output": "docs/ai/ttt-scale-evaluation.raw.json"
+}
