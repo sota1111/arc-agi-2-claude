@@ -1,0 +1,42 @@
+{
+  "passed": false,
+  "stage": "confirm",
+  "reason": "candidate confirm Wilson lower bound does not exceed identity accuracy",
+  "screen": {
+    "candidate_passed": 0,
+    "identity_passed": 0,
+    "tasks": 20
+  },
+  "confirm": {
+    "candidate_passed": 0,
+    "identity_passed": 0,
+    "tasks": 120,
+    "candidate_wilson_lower_bound": 0.0
+  },
+  "mode": "sft-base",
+  "model_dir": "/tmp/sft-2392/sft-base-0.5b",
+  "num_tasks": 120,
+  "issue": "SOT-2392",
+  "dataset": {
+    "repository": "https://github.com/arcprize/ARC-AGI-2",
+    "commit": "f3283f727488ad98fe575ea6a5ac981e4a188e49",
+    "cohort": "data/evaluation",
+    "tasks": 120,
+    "test_inputs": 167
+  },
+  "training": {
+    "base_model": "Qwen/Qwen2.5-0.5B-Instruct",
+    "note": "lower-bound pipeline proxy; Kaggle tier is Qwen2.5-7B-Instruct",
+    "synthetic_tasks": 3000,
+    "sft_records": 2888,
+    "epochs": 2,
+    "method": "LoRA r=16 merge-and-unload",
+    "gpu": "single 12GB (RTX 3080 Ti)"
+  },
+  "decode": {
+    "path": "kernel submission._llm_attempt (greedy)",
+    "max_new_tokens": 1024
+  },
+  "champion": "identity",
+  "promoted": false
+}
