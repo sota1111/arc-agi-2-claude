@@ -1,0 +1,40 @@
+{
+  "issue": "SOT-2390",
+  "cycle": 2,
+  "kind": "infrastructure-foundation",
+  "axis": "offline-gpu-openweight-llm-loader-foundation",
+  "goal": "Enable the champion kernel to run GPU-enabled, offline open-weight LLM inference (exec-compatible) as the base for the weight-bearing TTT/SFT rung, without breaking the identity champion.",
+  "blocks": ["SOT-2391", "SOT-2392"],
+  "model": {
+    "name": "Qwen2.5-7B-Instruct",
+    "kaggle_source": "qwen-lm/qwen2.5/transformers/7b-instruct",
+    "license": "Apache-2.0",
+    "approx_size_bf16_gb": 15,
+    "hardware_budget": "Kaggle L4 x4 / 12h, offline",
+    "internet": false,
+    "notes": "7B is the largest Apache-2.0 Qwen2.5 tier that fits a single L4 (24GB); 3B/72B use the non-Apache Qwen license. Swap the model_sources slug to trial Qwen3-4B / larger tiers later."
+  },
+  "kernel_changes": {
+    "kernel-metadata.json": {
+      "enable_gpu": true,
+      "enable_internet": false,
+      "model_sources": ["qwen-lm/qwen2.5/transformers/7b-instruct"]
+    },
+    "submission.py": [
+      "_load_model(): import-guarded torch/transformers, GPU-gated, /kaggle/input model search, bf16 device_map=auto, returns generate(prompt)->str or None on any failure",
+      "grid<->token I/O (_grid_to_text/_text_to_grid) tolerant of fences/prose, rejects ragged/oversized/invalid grids",
+      "_solve: attempt_1=decoded grid when valid else identity; attempt_2 always identity (floor preserved)",
+      "env toggles: ARC_DISABLE_LLM (force identity), ARC_LLM_MODEL_DIR (override model path), ARC_LLM_MAX_NEW_TOKENS"
+    ]
+  },
+  "identity_non_regression": "No model loads in any GPU-less / verifiable environment => byte-identical identity output (input in both attempts) == champion (public 0/120).",
+  "verification": {
+    "unit_e2e": "npm test 37 passed; npm run e2e identity 2/2 fault 0; npm run lint OK; pyright 0 errors",
+    "exec_compat_sim": "exec(compile(source)) with no __file__ / unstable cwd / ARC_DISABLE_LLM=1 -> identity submission.json",
+    "stub_decode": "injected generate() -> valid submission.json with model grid in attempt_1, identity in attempt_2",
+    "fallback": "malformed / oversized model output -> identity fallback"
+  },
+  "champion": "identity",
+  "kaggle_submission": "skipped-foundation-only",
+  "promotion_gate": "n/a (infrastructure; identity non-regression asserted, no score claim)"
+}
