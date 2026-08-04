@@ -82,8 +82,10 @@ def main() -> int:
     parser.add_argument("--num-tasks", type=int, default=2000)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--epochs", type=int, default=1)
-    parser.add_argument("--batch-size", type=int, default=8)
+    parser.add_argument("--batch-size", type=int, default=2)
+    parser.add_argument("--grad-accum", type=int, default=4)
     parser.add_argument("--lr", type=float, default=2e-4)
+    parser.add_argument("--no-grad-checkpoint", action="store_true")
     parser.add_argument("--max-seq-len", type=int, default=1024)
     parser.add_argument("--lora-r", type=int, default=16)
     parser.add_argument("--full-finetune", action="store_true")
@@ -106,6 +108,11 @@ def main() -> int:
         args.model,
         torch_dtype=torch.bfloat16 if device == "cuda" else torch.float32,
     ).to(device)
+    model.config.use_cache = False
+    if not args.no_grad_checkpoint:
+        model.gradient_checkpointing_enable()
+        if hasattr(model, "enable_input_require_grads"):
+            model.enable_input_require_grads()
 
     if not args.full_finetune:
         from peft import LoraConfig, get_peft_model
@@ -140,12 +147,13 @@ def main() -> int:
                 attention.to(device),
             )
             out = model(input_ids=input_ids, attention_mask=attention, labels=labels)
-            out.loss.backward()
-            torch.nn.utils.clip_grad_norm_(
-                [p for p in model.parameters() if p.requires_grad], 1.0
-            )
-            optimizer.step()
-            optimizer.zero_grad()
+            (out.loss / args.grad_accum).backward()
+            if (step + 1) % args.grad_accum == 0:
+                torch.nn.utils.clip_grad_norm_(
+                    [p for p in model.parameters() if p.requires_grad], 1.0
+                )
+                optimizer.step()
+                optimizer.zero_grad()
             step += 1
             if step % 20 == 0:
                 print(f"[train_sft] epoch={epoch} step={step} loss={out.loss.item():.4f}", flush=True)

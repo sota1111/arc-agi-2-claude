@@ -40,6 +40,7 @@ def _task_to_kernel_dict(task: ArcTask) -> dict:
         "train": [
             {"input": [list(r) for r in ex.input], "output": [list(r) for r in ex.output]}
             for ex in task.train
+            if ex.output is not None
         ],
         "test": [{"input": [list(r) for r in ex.input]} for ex in task.test],
     }
@@ -58,7 +59,9 @@ class SftFormatTests(unittest.TestCase):
         for seed in range(40):
             task = generate_task(seed)
             kernel_task = _task_to_kernel_dict(task)
-            train_pairs = [(ex.input, ex.output) for ex in task.train]
+            train_pairs = [
+                (ex.input, ex.output) for ex in task.train if ex.output is not None
+            ]
             for test in task.test:
                 mine = build_prompt(train_pairs, test.input)
                 theirs = self.kernel._build_prompt(kernel_task, [list(r) for r in test.input])
