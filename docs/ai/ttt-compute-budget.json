@@ -1,0 +1,100 @@
+{
+  "issue": "SOT-2432",
+  "parent": "SOT-2429",
+  "prereq": "SOT-2431",
+  "title": "compute-optimal open-weight tier + L4x4/12h/240-task TTT budget calibration",
+  "kaggle_constraints": {
+    "gpu": "L4 x4",
+    "wall_clock_hours": 12,
+    "tasks": 240,
+    "task_split": "120 semi-private + 120 private",
+    "avg_seconds_per_task_if_uniform": 180,
+    "enable_internet": false
+  },
+  "tier_selection": {
+    "selected": "Qwen3-4B (class 4B, dense)",
+    "kaggle_model_source": "qwen-lm/qwen-3/transformers/4b",
+    "license": "Apache-2.0",
+    "bf16_weight_size_gb_approx": 8,
+    "loads_on_12gb_dev_gpu": true,
+    "rationale": [
+      "ARC Prize 2025 winner NVARC (Sorokin & Puget, NVIDIA KGM) used a fine-tuned 4B + test-time training + synthetic data for private 24% at ~$0.20/task under tight compute; 4B is compute-optimal vs 7B for L4x4/12h.",
+      "Apache-2.0 is commercially permissive and can be staged as an offline Kaggle model_sources entry (enable_internet=false).",
+      "bf16 (~8GB) fits the 12GB dev GPU so child-3 (SOT-2433) can load it and take a real local screen/confirm score; 7B (~14GB bf16) cannot load on the dev GPU."
+    ],
+    "prior_tier": "qwen-lm/qwen2.5/transformers/7b-instruct (Qwen2.5-7B, could not load on 12GB dev GPU; SOT-2391 proxy 0.5B wall=scale)",
+    "fallbacks": [
+      "unsloth/gemma-3-4b-it (Gemma license; 4B; cached locally) if the Qwen3-4B Kaggle slug is unavailable",
+      "Qwen2.5-3B (Qwen Research License, non-commercial; less preferred)"
+    ],
+    "child3_action_required": "confirm the exact Kaggle variation slug (owner/model/framework/variation) at load time; qwen-lm/qwen-3/transformers/4b is best-effort from the Kaggle Models convention."
+  },
+  "calibrated_budget": {
+    "ARC_TTT_STEPS": 24,
+    "ARC_TTT_TRAIN_AUG": 8,
+    "ARC_TTT_INFER_AUG": 4,
+    "ARC_TTT_MAX_NEW_TOKENS": 768,
+    "ARC_TTT_MAX_SEQ_LEN": 768,
+    "ARC_TTT_LORA_R": 16,
+    "ARC_TTT_TASK_TIMEOUT_seconds": 150.0,
+    "notes": "ttt_steps 32->24 and infer_aug 6->4 cut cost vs the SOT-2431 safe defaults; max_new_tokens 640->768 widens the legitimate-grid cap while per_task_timeout hard-bounds pathological non-terminating decodes."
+  },
+  "measurement": {
+    "method": "drove the actual kernel _GpuTttEngine / _TttSolver over real synthetic ARC tasks; timed decode_for_task (per-task LoRA train) and each augmentation decode separately",
+    "hardware": "NVIDIA GeForce RTX 3080 Ti (12GB)",
+    "proxy_model": "Qwen2.5-0.5B-Instruct (bf16, fully cached offline)",
+    "n_tasks": 3,
+    "default_budget_run": {
+      "config": {"steps": 32, "train_aug": 8, "infer_aug": 6, "max_new_tokens": 640},
+      "avg_per_step_s": 0.0769,
+      "avg_train_s": 2.462,
+      "avg_per_decode_s": 0.744,
+      "avg_task_total_s": 6.928
+    },
+    "candidate_budget_run": {
+      "config": {"steps": 24, "train_aug": 8, "infer_aug": 4, "max_new_tokens": 512},
+      "avg_per_step_s": 0.0721,
+      "avg_train_s": 1.73,
+      "avg_per_decode_s": 4.044,
+      "avg_task_total_s": 17.906
+    },
+    "observation": "per-decode wall-clock is dominated by how many tokens are emitted before EOS, not by the parameter count; an under-trained per-task adapter rambles to the max_new_tokens cap (4.04s vs 0.74s per decode across runs). This variance is the empirical justification for the max_new_tokens cap AND the per-task wall-clock timeout."
+  },
+  "extrapolation_to_4B_on_L4": {
+    "param_ratio_4B_over_0p5B": 8.2,
+    "train_step": {
+      "per_step_s_0p5B_3080ti": 0.075,
+      "compute_scale_l4_vs_3080ti": 1.3,
+      "per_step_s_4B_L4_est": 0.80,
+      "steps": 24,
+      "train_s_per_task_est": 20
+    },
+    "decode": {
+      "anchor_tokens_per_s_4B_L4": 35,
+      "anchor_source": "published 4B bf16 decode throughput on L4 (memory-bandwidth bound); 0.5B decode rate is overhead-dominated and not a clean bandwidth proxy",
+      "typical_output_tokens": "120-260",
+      "typical_per_decode_s": "3.4-7.4",
+      "infer_augs": 4,
+      "typical_decode_s_per_task": "14-30",
+      "worst_case_cap_tokens": 768,
+      "worst_case_per_decode_s": 22,
+      "worst_case_decode_s_per_task": 88
+    },
+    "per_task_total_s": {"typical": "34-50", "worst_realistic_no_timeout": 108, "hard_cap_timeout": 150},
+    "budget_240_tasks_single_gpu_hours": {
+      "typical": 3.0,
+      "worst_realistic": 7.2,
+      "absolute_worst_all_timeout": 10.0,
+      "kaggle_wall_hours": 12,
+      "margin_hours_absolute_worst": 2.0
+    },
+    "guarantee": "Even if EVERY task hits the 150s timeout, 240 x 150s = 36000s = 10.0h < 12h (>= 2h margin for model load + I/O + warmup), on a single GPU. L4x4 gives up to 4x additional headroom if tasks are sharded across the 4 GPUs (future optimization; not required to fit budget). NVARC's 4B+TTT ~3min/task ($0.20/task) corroborates feasibility."
+  },
+  "identity_floor_safety": {
+    "invariant": "attempt_2 is always the identity prediction; on per-task timeout attempt_1 also falls back to identity, so the pillar can only add solves above identity, never regress below the incumbent champion (registry.json champion=identity, public 0/120).",
+    "proven_by": "tests/test_ttt_kernel_sync.py::SolverTimeoutTests (deterministic fake-clock)"
+  },
+  "champion_unchanged": true,
+  "submitted": false,
+  "submission_owner": "parent SOT-2429 only"
+}
